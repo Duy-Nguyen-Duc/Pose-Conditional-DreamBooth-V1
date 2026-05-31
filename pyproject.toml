@@ -1,0 +1,50 @@
+[project]
+name = "pose-conditional-dreambooth"
+version = "1.0.0"
+description = "Unitree G1 pose-conditioned image generation — SDXL + DreamBooth LoRA + ControlNet + IP-Adapter"
+readme = "README.md"
+requires-python = ">=3.10,<3.12"
+dependencies = [
+    # diffusion stack
+    "diffusers>=0.30.0,<1.0.0",
+    "accelerate>=0.31.0",
+    "transformers>=4.41.2",
+    "peft>=0.17.0",
+    "safetensors>=0.4.0",
+    # pose extraction
+    "controlnet-aux>=0.0.9",
+    # vision + compute
+    "torch>=2.6.0",
+    "torchvision>=0.21.0",
+    "opencv-python>=4.9.0",
+    "Pillow>=10.0.0",
+    "numpy>=1.26.0",
+    # HuggingFace tooling
+    "huggingface-hub>=0.24.0",
+    # config + utilities
+    "pyyaml>=6.0.1",
+    "tqdm>=4.66.0",
+    "ftfy>=6.2.0",
+    "packaging>=24.0",
+    # optional acceleration (GPU only; skip with --no-binary on CPU)
+    "xformers>=0.0.28",
+    "bitsandbytes>=0.43.3",
+]
+
+[tool.uv]
+# PyTorch CUDA 12.1 builds — uv resolves torch/torchvision from the
+# CUDA index rather than PyPI, so you get the GPU build automatically.
+# On a CPU-only machine remove these lines and re-run `uv sync`.
+
+[[tool.uv.index]]
+name = "pytorch-cu121"
+url = "https://download.pytorch.org/whl/cu121"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu121" }
+torchvision = { index = "pytorch-cu121" }
+
+[tool.ruff.lint]
+ignore = ["E501", "E741"]
+select = ["E", "F", "I"]

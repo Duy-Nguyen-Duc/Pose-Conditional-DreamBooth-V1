@@ -1,0 +1,35 @@
+# Large downloaded artifacts (fetched by install_env.sh — do NOT commit)
+# models/  = SDXL base weights (Step 5)
+# .hf_cache/ = ControlNet, IP-Adapter, DWPose, DepthAnything (Step 6)
+models/
+.hf_cache/
+
+# Python virtual environment
+.venv/
+venv/
+
+# Generated outputs
+outputs/
+
+# Python caches / build
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# NOTE: runs/ (LoRA weights, tracked via Git LFS) and data/ (reference images
+# from download_ref_images.sh) are intentionally NOT ignored.

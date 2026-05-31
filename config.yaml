@@ -28,7 +28,7 @@ paths:
     - "g1_09.jpg"
 
   # Pre-built skeleton pose maps (copied from demo_v7_helix_v3 outputs)
-  poses_dir: "poses"
+  poses_dir: "data/poses"
 
   output_dir: "outputs"
 

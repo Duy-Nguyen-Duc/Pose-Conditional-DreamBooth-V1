@@ -1,29 +1,4 @@
 #!/usr/bin/env python
-"""
-run_exp_unitree_depth.py — Unitree G1 generation with Depth-Anything V2 ControlNet.
-
-Why depth instead of OpenPose?
-OpenPose and DWPose are trained on human skeletons. They return an empty (all-black)
-pose map on metallic humanoid robots because they can't find skin-coloured landmarks.
-Depth-Anything V2 estimates 3D surface geometry from any image, so it captures the
-robot's posture (lean, arm reach, stance) without skeleton detection.
-
-Reads all configuration from config.yaml (the [depth] section):
-  - Pose reference image (any robot/human photo in the target pose)
-  - Prompt, negative prompt
-  - IP-Adapter / LoRA / ControlNet scales
-  - Seeds and generation parameters
-
-Winning config (verified across 10 seeds, R1 + R2):
-  controlnet_scale=0.55, ip_adapter_scale=0.72, neutral prompt
-  → Identity=5, Pose=5, Naturalness=5 on all seeds
-
-Usage:
-    python run_exp_unitree_depth.py                          # uses config.yaml
-    python run_exp_unitree_depth.py --config my.yaml         # alternate config
-    python run_exp_unitree_depth.py --pose-ref robot.jpg     # override pose source
-    python run_exp_unitree_depth.py --seeds 11 33 77         # override seeds
-"""
 from __future__ import annotations
 
 import argparse
@@ -39,9 +14,6 @@ sys.path.insert(0, str(HERE))
 from pose_conditioned_dreambooth import PoseDreamBoothPipeline, PoseExtractor
 
 
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Unitree G1 Depth-Anything V2 generation")
     p.add_argument("--config", default=str(HERE / "config.yaml"))
@@ -55,9 +27,6 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 def load_identity_refs(paths: dict) -> list[Image.Image]:
     ref_dir = HERE / paths["identity_refs_dir"]
     refs = []
@@ -77,7 +46,6 @@ def load_identity_refs(paths: dict) -> list[Image.Image]:
 
 
 def load_pose_reference(exp: dict, cli_override: str | None) -> Image.Image:
-    """Load, crop, and resize the pose reference image to 1024×1024."""
     if cli_override:
         src = Path(cli_override)
     elif exp.get("pose_ref_image"):
@@ -112,7 +80,6 @@ def make_result_grid(
     seeds: list[int],
     cell: int = 320,
 ) -> Image.Image:
-    """Grid: [ref | depth | seed_0 | seed_1 | ...]"""
     tiles = [("ref", ref), ("depth", depth)] + [
         (f"s{seeds[i]}", imgs[i]) for i in range(len(imgs))
     ]
@@ -128,9 +95,6 @@ def make_result_grid(
     return grid
 
 
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 def main() -> None:
     args = parse_args()
 
@@ -146,7 +110,6 @@ def main() -> None:
     out_dir = HERE / paths["output_dir"] / exp["output_subdir"]
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # ── Load pose reference → extract depth map ───────────────────────────────
     print("[pose] Loading pose reference image ...", flush=True)
     ref_img = load_pose_reference(exp, args.pose_ref)
     ref_img.save(out_dir / "_pose_ref.png")
@@ -157,10 +120,8 @@ def main() -> None:
     depth_map.save(out_dir / "_pose_depth.png")
     print(f"[depth] Depth map saved → {out_dir}/_pose_depth.png", flush=True)
 
-    # ── Identity refs ─────────────────────────────────────────────────────────
     refs = load_identity_refs(paths)
 
-    # ── Pipeline (depth ControlNet) ───────────────────────────────────────────
     scales = exp["scales"]
     pipe = PoseDreamBoothPipeline(
         base_model=str(HERE / paths["base_model"]),
@@ -169,7 +130,6 @@ def main() -> None:
         ip_adapter_scale=scales["ip_adapter"],
     )
 
-    # ── Generate ──────────────────────────────────────────────────────────────
     gen = exp["generation"]
     seeds = args.seeds if args.seeds is not None else gen["seeds"]
     imgs: list[Image.Image] = []

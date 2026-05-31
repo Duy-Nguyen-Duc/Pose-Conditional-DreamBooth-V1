@@ -1,20 +1,4 @@
 #!/usr/bin/env python
-"""
-run_exp_unitree.py — Unitree G1 pose-conditioned generation (OpenPose / skeleton mode).
-
-Reads all configuration from config.yaml:  prompt, negative prompt, COCO-18
-keypoints, IP-Adapter / LoRA / ControlNet scales, and generation seeds.
-Edit config.yaml to change any parameter without touching this file.
-
-Pipeline:  SDXL 1.0 + DreamBooth LoRA v7 (ohwx token, rank=32)
-           + OpenPose ControlNet  (thibaud/controlnet-openpose-sdxl-1.0)
-           + IP-Adapter Plus ViT-H  (h94/IP-Adapter)
-
-Usage:
-    python run_exp_unitree.py                      # uses config.yaml
-    python run_exp_unitree.py --config my.yaml     # alternate config file
-    python run_exp_unitree.py --seeds 42 63 100    # override seeds from CLI
-"""
 from __future__ import annotations
 
 import argparse
@@ -31,9 +15,6 @@ sys.path.insert(0, str(HERE))
 from pose_conditioned_dreambooth import PoseDreamBoothPipeline, PoseExtractor
 
 
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Unitree G1 OpenPose generation")
     p.add_argument("--config", default=str(HERE / "config.yaml"),
@@ -43,9 +24,6 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 def load_identity_refs(paths: dict) -> list[Image.Image]:
     ref_dir = Path(paths["identity_refs_dir"])
     refs = []
@@ -88,9 +66,6 @@ def make_strip(pose: Image.Image, imgs: list[Image.Image],
     return strip
 
 
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 def main() -> None:
     args = parse_args()
 
@@ -100,14 +75,12 @@ def main() -> None:
     paths = cfg["paths"]
     exp = cfg["openpose"]
 
-    # Point HuggingFace cache to the project-local directory
     os.environ.setdefault("HF_HOME", str(HERE / paths["hf_cache"]))
     os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
     out_dir = HERE / paths["output_dir"] / exp["output_subdir"]
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # ── Pose map ─────────────────────────────────────────────────────────────
     keypoints = parse_keypoints(exp["keypoints"])
     pp = exp["pose_params"]
     pose = PoseExtractor.from_keypoints(
@@ -121,10 +94,8 @@ def main() -> None:
     pose.save(out_dir / "posemap.png")
     print(f"[pose] Saved → {out_dir}/posemap.png", flush=True)
 
-    # ── Identity refs ─────────────────────────────────────────────────────────
     refs = load_identity_refs(paths)
 
-    # ── Pipeline ──────────────────────────────────────────────────────────────
     scales = exp["scales"]
     pipe = PoseDreamBoothPipeline(
         base_model=str(HERE / paths["base_model"]),
@@ -133,7 +104,6 @@ def main() -> None:
         ip_adapter_scale=scales["ip_adapter"],
     )
 
-    # ── Generate ──────────────────────────────────────────────────────────────
     gen = exp["generation"]
     seeds = args.seeds if args.seeds is not None else gen["seeds"]
     imgs: list[Image.Image] = []

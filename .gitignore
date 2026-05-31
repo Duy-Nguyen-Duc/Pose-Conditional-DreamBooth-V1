@@ -1,8 +1,13 @@
-# Large downloaded artifacts (fetched by install_env.sh — do NOT commit)
-# models/  = SDXL base weights (Step 5)
-# .hf_cache/ = ControlNet, IP-Adapter, DWPose, DepthAnything (Step 6)
-models/
-.hf_cache/
+# Large downloaded artifacts (fetched by install_env.sh — do NOT commit).
+# These are directories on the container disk OR symlinks to the pod volume
+# (/workspace/pcdb-data/...), so match without a trailing slash to cover both.
+# models     = SDXL base weights (Step 5)
+# .hf_cache  = ControlNet, IP-Adapter, DWPose, DepthAnything (Step 6)
+/models
+/.hf_cache
+
+# install_env.sh run log
+/install.log
 
 # Python virtual environment
 .venv/
@@ -31,5 +36,5 @@ Thumbs.db
 *.swp
 *~
 
-# NOTE: runs/ (LoRA weights, tracked via Git LFS) and data/ (reference images
+# NOTE: weights/ (LoRA, tracked via Git LFS) and data/ (reference images
 # from download_ref_images.sh) are intentionally NOT ignored.

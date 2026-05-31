@@ -1,1 +1,1 @@
-runs/unitree-lora-v7/pytorch_lora_weights.safetensors filter=lfs diff=lfs merge=lfs -text
+weights/unitree-lora.safetensors filter=lfs diff=lfs merge=lfs -text

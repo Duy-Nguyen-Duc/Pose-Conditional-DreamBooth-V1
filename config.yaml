@@ -1,24 +1,8 @@
-# Pose-Conditional DreamBooth V1 — Experiment Configuration
-#
-# All tunable parameters live here.
-# run_exp_unitree.py        reads the [openpose] section.
-# run_exp_unitree_depth.py  reads the [depth] section.
-# demo_explore.ipynb        reads [paths] for model/LoRA/identity-ref locations.
-#
-# Edit this file to change prompts, scales, seeds, or keypoints without
-# touching any Python code.
-
-# ── Shared paths ──────────────────────────────────────────────────────────────
+#  Shared paths 
 paths:
-  # Downloaded by install_env.sh (Step 5)
   base_model: "models/stable-diffusion-xl-base-1.0"
-
-  # Fine-tuned G1 LoRA (rank=32, 3000 steps, ohwx token) — pulled via git lfs
-  lora_dir: "runs/unitree-lora-v7"
-
-  # G1 identity reference photos for IP-Adapter Plus.
-  # Fetched by `bash download_ref_images.sh` into data/unitree_g1_ref_images/.
-  # g1_01/03/06/08/09 are the clean frontal shots used for identity locking.
+  # Fine-tuned G1 LoRA (rank=32, 3000 steps, ohwx token).
+  lora_dir: "weights/unitree-lora.safetensors"
   identity_refs_dir: "data/unitree_g1_ref_images"
   identity_ref_files:
     - "g1_01.webp"
@@ -27,19 +11,10 @@ paths:
     - "g1_08.webp"
     - "g1_09.jpg"
 
-  # Pre-built skeleton pose maps (copied from demo_v7_helix_v3 outputs)
   poses_dir: "data/poses"
-
   output_dir: "outputs"
-
-  # HuggingFace cache (pre-populated by install_env.sh Step 6)
   hf_cache: ".hf_cache"
 
-
-# ── OpenPose experiment  (run_exp_unitree.py) ─────────────────────────────────
-#
-# Final winning configuration: upper-body close-up wipe, v7 LoRA.
-# Source: exp23 (unitree_wipe_closeup_v12). Best seeds: 63, 42, 55.
 openpose:
   output_subdir: "unitree_wipe_closeup"
 
@@ -59,34 +34,25 @@ openpose:
     human, person, cartoon, painting
 
   scales:
-    ip_adapter: 0.70   # identity lock (IP-Adapter Plus ViT-H); 0.60–0.75 is the sweet spot
-    lora: 0.90         # DreamBooth LoRA strength (ohwx token)
-    controlnet: 0.78   # pose enforcement; lower = more generative freedom
+    ip_adapter: 0.70
+    lora: 0.90
+    controlnet: 0.78
 
   generation:
     guidance_scale: 6.5
     num_inference_steps: 40
     seeds: [63, 42, 50, 55, 7, 21]
 
-  # COCO-18 keypoints on a 1024×1024 canvas.
-  # null = joint is suppressed (ControlNet ignores it; LoRA + IP-Adapter fill it).
-  # COCO-18 order:
-  #   0  nose        1  neck
-  #   2  r_shoulder  3  r_elbow    4  r_wrist
-  #   5  l_shoulder  6  l_elbow    7  l_wrist
-  #   8  r_hip       9  r_knee    10  r_ankle
-  #  11  l_hip      12  l_knee    13  l_ankle
-  #  14  r_eye      15  l_eye     16  r_ear   17  l_ear
   keypoints:
-    - null          #  0  nose        (head suppressed — LoRA controls visor face)
+    - null          #  0  nose
     - [512, 205]    #  1  neck
     - [372, 252]    #  2  right_shoulder
     - [330, 470]    #  3  right_elbow
-    - [452, 700]    #  4  right_wrist    ← flat on table surface
+    - [452, 700]    #  4  right_wrist
     - [652, 252]    #  5  left_shoulder
     - [694, 470]    #  6  left_elbow
-    - [580, 712]    #  7  left_wrist     ← flat on table surface
-    - null          #  8  right_hip      (close-up — lower body out of frame)
+    - [580, 712]    #  7  left_wrist
+    - null          #  8  right_hip
     - null          #  9  right_knee
     - null          # 10  right_ankle
     - null          # 11  left_hip
@@ -98,35 +64,18 @@ openpose:
     - null          # 17  left_ear
 
   pose_params:
-    body_only: true          # suppress face/ear limbs (avoid anatomy artifacts)
-    drop_torso_limbs: true   # suppress neck→hip diagonals (fixes "extra leg" artifact)
+    body_only: true 
+    drop_torso_limbs: true 
     line_width: 10
-    blur_radius: 2           # slight Gaussian blur softens hard segment edges
+    blur_radius: 2 
 
 
-# ── Depth-Anything V2 experiment  (run_exp_unitree_depth.py) ──────────────────
-#
-# Final winning configuration: cn=0.55, ipa=0.72, neutral prompt, 6 seeds.
-# Source: depth_pose_experiments.md r2_winner_confirm_cn55_ipa72.
-# Quality: Identity=5, Pose=5, Naturalness=5 across all 6 seeds.
+
 depth:
   output_subdir: "unitree_depth_wipe"
-
-  # Pose source: any photo of the robot (or human) in the desired pose.
-  # Depth-Anything V2 extracts a depth map automatically — no skeleton needed.
-  # Fetched by `bash download_ref_images.sh` into data/helix_02_ref_poses_images/.
-  #   cleaning_pose_youtube.jpg  → bent-over table-wipe pose (default)
-  #   figure03_pose.webp         → Figure-03 forward-reach pose (alternative)
-  # Override at runtime: --pose-ref <path>.  Set to null to require --pose-ref.
   pose_ref_image: "data/helix_02_ref_poses_images/cleaning_pose_youtube.jpg"
-
-  # Pixel crop applied before depth extraction [left, top, right, bottom].
-  # Crops to the robot / person only so the depth map isn't dominated by background.
-  # Tuned for cleaning_pose_youtube.jpg (686×386). Set to null to skip cropping.
   pose_ref_crop: [117, 0, 503, 386]
 
-  # Neutral prompt (no "silver metallic") — real G1 photos via IP-Adapter
-  # carry the identity; describing material in text can conflict.
   prompt: >-
     a photo of an unitree robot, Unitree G1 humanoid robot,
     bending forward to wipe a low coffee table with a cloth in its hand,
@@ -138,11 +87,11 @@ depth:
     deformed, bad anatomy, blurry, lowres, cartoon
 
   scales:
-    ip_adapter: 0.72   # strong identity without overriding depth layout
+    ip_adapter: 0.72
     lora: 0.90
-    controlnet: 0.55   # lower than openpose — depth is a coarser signal
+    controlnet: 0.55
 
   generation:
     guidance_scale: 6.5
     num_inference_steps: 40
-    seeds: [11, 33, 77, 88, 123, 200]   # all 6 verified clean in round 2
+    seeds: [11, 33, 77, 88, 123, 200]

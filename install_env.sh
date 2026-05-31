@@ -69,11 +69,14 @@ echo ""
 info "Step 3: Installing Python dependencies from pyproject.toml"
 
 # uv sync respects [tool.uv.sources] in pyproject.toml, which routes
-# torch/torchvision to the CUDA 12.1 wheel index automatically.
+# torch/torchvision to the CUDA 12.4 wheel index automatically and installs
+# the fully-pinned, GPU-verified dependency set.
 uv sync
 
-# xformers sometimes needs a separate install pass on some platforms
-uv pip install xformers --quiet || warn "xformers install failed — will run without it"
+# NOTE: xformers is intentionally NOT installed. It is optional (diffusers uses
+# torch SDPA by default), and installing it unpinned drags in a newer torch that
+# breaks the pinned cu124 build (-> cuDNN errors). Add a torch-2.6-compatible
+# build explicitly if you want it: `uv pip install "xformers==0.0.29.post2"`.
 
 info "All packages installed."
 
@@ -84,10 +87,11 @@ info "Step 4: Unitree G1 LoRA weights (runs/unitree-lora-v7/)"
 LORA_FILE="${REPO_DIR}/runs/unitree-lora-v7/pytorch_lora_weights.safetensors"
 LORA_IS_REAL=false
 
-# Check if the file exists and is a real safetensors (not a Git LFS pointer)
+# Check if the file exists and is a real safetensors (not a Git LFS pointer).
+# A Git-LFS pointer is a tiny text file beginning with
+# "version https://git-lfs.github.com/spec/v1"; real weights are a >1 MB binary.
 if [ -f "${LORA_FILE}" ]; then
-    head_bytes=$(head -c 8 "${LORA_FILE}" | xxd -p 2>/dev/null || true)
-    if echo "${head_bytes}" | grep -qi "version https"; then
+    if head -c 100 "${LORA_FILE}" | grep -qi "git-lfs"; then
         warn "LoRA file is a Git LFS pointer (weights not downloaded yet)."
     else
         info "LoRA weights already present and valid."
@@ -158,7 +162,10 @@ print("  Downloading stabilityai/stable-diffusion-xl-base-1.0 (~7 GB) ...")
 snapshot_download(
     repo_id="stabilityai/stable-diffusion-xl-base-1.0",
     local_dir="models/stable-diffusion-xl-base-1.0",
-    ignore_patterns=["*.msgpack", "*.h5", "flax_model*"],
+    # fp16 safetensors components only (~7 GB). The pipeline loads with
+    # variant="fp16", use_safetensors=True — so the fp32 weights, the .bin
+    # duplicates, and the single-file checkpoints (~40 GB total) are skipped.
+    allow_patterns=["*.json", "*.txt", "*.fp16.safetensors"],
 )
 print("  Done.")
 PYEOF
@@ -195,6 +202,15 @@ print("\n  All runtime weights cached.")
 PYEOF
 
 fi  # end --no-data block
+
+# ── Step 7: reclaim disk (remove files the pipeline never loads) ──────────────
+echo ""
+info "Step 7: Cleaning up unused files (fp32/.bin/.onnx variants, partial downloads)"
+if [ -f "${REPO_DIR}/cleanup.sh" ]; then
+    bash "${REPO_DIR}/cleanup.sh" || warn "cleanup.sh reported an issue (non-fatal)."
+else
+    warn "cleanup.sh not found — skipping cleanup."
+fi
 
 # ── Done ─────────────────────────────────────────────────────────────────────
 echo ""

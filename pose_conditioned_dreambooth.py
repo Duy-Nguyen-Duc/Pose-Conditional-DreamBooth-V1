@@ -541,6 +541,7 @@ class PoseDreamBoothPipeline:
             controlnet=controlnet,
             torch_dtype=torch.bfloat16,
             use_safetensors=True,
+            variant="fp16",   # load the fp16 SDXL components (~7 GB), not fp32 (~14 GB)
         ).to(device)
 
         print(f"[init] Loading LoRA weights: {lora_dir}")

@@ -58,7 +58,7 @@ def load_identity_refs(paths: dict) -> list[Image.Image]:
             f"[warn] No identity reference images found in {ref_dir}.\n"
             "       IP-Adapter will run with a blank placeholder "
             "(identity locking disabled).\n"
-            "       Add G1 reference photos — see data/unitree_v6/README.md.",
+            "       Fetch G1 reference photos with: bash download_ref_images.sh",
             flush=True,
         )
     else:

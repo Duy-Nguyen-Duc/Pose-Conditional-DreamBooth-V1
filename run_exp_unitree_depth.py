@@ -24,6 +24,11 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("--seeds", nargs="+", type=int, default=None,
                    help="Override seeds from config")
+    p.add_argument("--adapter", nargs="+", default=None,
+                   choices=["virda", "dapl", "resadapt"],
+                   help="Domain adapter(s) to attach (trained via train_adapter.py)")
+    p.add_argument("--adapter-ckpt", default=str(HERE / "weights" / "adapters.pt"),
+                   help="Adapter checkpoint produced by train_adapter.py")
     return p.parse_args()
 
 
@@ -129,6 +134,10 @@ def main() -> None:
         pose_mode="depth",
         ip_adapter_scale=scales["ip_adapter"],
     )
+
+    if args.adapter:
+        print(f"[adapter] attaching {args.adapter} from {args.adapter_ckpt}", flush=True)
+        pipe.attach_adapters(args.adapter_ckpt, args.adapter)
 
     gen = exp["generation"]
     seeds = args.seeds if args.seeds is not None else gen["seeds"]

@@ -224,7 +224,14 @@ class PoseDreamBoothPipeline:
         ).to(device)
 
         print(f"[init] Loading LoRA weights: {lora_dir}")
-        self.pipe.load_lora_weights(lora_dir)
+        try:
+            self.pipe.load_lora_weights(lora_dir)
+        except Exception as exc:
+            warnings.warn(
+                f"LoRA weights could not be loaded ({exc}); proceeding WITHOUT the "
+                f"subject LoRA. If {lora_dir} is a 134-byte git-lfs pointer, run "
+                "`git lfs pull` to fetch the real ~119MB file."
+            )
         self.pipe.set_progress_bar_config(disable=True)
         self.pose_mode = pose_mode
 
@@ -257,7 +264,90 @@ class PoseDreamBoothPipeline:
                     "Download h94/IP-Adapter to enable identity locking."
                 )
 
+        self._virda = None  # input-space adapter, applied in generate()
         print("[init] Ready.")
+
+    def attach_adapters(self, ckpt_path: str, names: list[str]) -> None:
+        """Load trained domain adapters and install them on the frozen stack.
+
+        virda -> applied to the conditioning image in generate();
+        dapl  -> UNet text-conditioning pre-hook;
+        resadapt -> ControlNet residual post-hook.
+        """
+        import torch as _torch
+
+        from adapters import DAPLAdapter, ResAdaptAdapter, VirDAAdapter
+
+        sd = _torch.load(ckpt_path, map_location="cpu")
+        dev = self.pipe.unet.device
+        dt = self.pipe.unet.dtype
+
+        for name in names:
+            if name not in sd:
+                warnings.warn(f"Adapter {name!r} not in checkpoint {ckpt_path}; skipping.")
+                continue
+            state = sd[name]
+
+            if name == "virda":
+                ad = VirDAAdapter()
+                ad.load_state_dict(state)
+                self._virda = ad.to(dev, dt).eval()
+
+            elif name == "dapl":
+                n = state["tokens"].shape[0]
+                ad = DAPLAdapter(n_agnostic=n, n_specific=0,
+                                 ehs_dim=state["tokens"].shape[1],
+                                 pooled_dim=state["pooled_delta"].shape[0])
+                ad.load_state_dict(state)
+                ad = ad.to(dev, dt).eval()
+
+                def _dapl_pre(_mod, _args, kwargs, _ad=ad):
+                    ehs = kwargs.get("encoder_hidden_states")
+                    if ehs is None:
+                        return None
+                    ack = kwargs.get("added_cond_kwargs") or {}
+                    ehs, pooled = _ad(ehs, ack.get("text_embeds"))
+                    kwargs["encoder_hidden_states"] = ehs
+                    if pooled is not None:
+                        ack = {**ack, "text_embeds": pooled}
+                        kwargs["added_cond_kwargs"] = ack
+                    return _args, kwargs
+
+                self.pipe.unet.register_forward_pre_hook(_dapl_pre, with_kwargs=True)
+
+            elif name == "resadapt":
+                ch = [state[k].shape[0] for k in state
+                      if k.endswith(".1.weight") and k.startswith("blocks.")]
+                ad = ResAdaptAdapter(channel_list=ch)
+                ad.load_state_dict(state)
+                ad = ad.to(dev, dt).eval()
+
+                def _res_post(_mod, _args, _kwargs, output, _ad=ad):
+                    if hasattr(output, "down_block_res_samples"):
+                        d, m = _ad(output.down_block_res_samples, output.mid_block_res_sample)
+                        output.down_block_res_samples, output.mid_block_res_sample = d, m
+                        return output
+                    down, mid = output  # return_dict=False tuple
+                    return _ad(down, mid)
+
+                self.pipe.controlnet.register_forward_hook(_res_post, with_kwargs=True)
+
+            else:
+                warnings.warn(f"Unknown adapter {name!r}; skipping.")
+                continue
+            print(f"[adapter] attached: {name}", flush=True)
+
+    def _apply_virda(self, pose_image: Image.Image) -> Image.Image:
+        if self._virda is None:
+            return pose_image
+        dev = self.pipe.unet.device
+        dt = self.pipe.unet.dtype
+        x = torch.from_numpy(np.asarray(pose_image.convert("RGB"))).permute(2, 0, 1)
+        x = (x.float() / 255.0).unsqueeze(0).to(dev, dt)
+        with torch.no_grad():
+            y = self._virda(x)[0].clamp(0, 1).float().cpu()
+        arr = (y.permute(1, 2, 0).numpy() * 255).round().astype(np.uint8)
+        return Image.fromarray(arr)
 
     def generate(
         self,
@@ -279,6 +369,7 @@ class PoseDreamBoothPipeline:
     ) -> Image.Image:
         gen = torch.Generator(device="cuda").manual_seed(seed)
         pose_image = pose_image.resize((width, height), Image.LANCZOS)
+        pose_image = self._apply_virda(pose_image)
 
         call_kwargs: dict = dict(
             prompt=prompt,

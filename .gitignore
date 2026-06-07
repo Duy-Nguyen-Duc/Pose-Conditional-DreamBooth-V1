@@ -9,6 +9,12 @@
 # install_env.sh run log
 /install.log
 
+# Run logs (training / generation / comparison)
+*.log
+
+# Local agent config
+/.claude
+
 # Python virtual environment
 .venv/
 venv/
